@@ -33,5 +33,5 @@ while true; do
     *)   nota="" ;;
   esac
   printf '%s  POST cancha=%s %s:00    %s %s   (%s)\n' "$(date -u +%H:%M:%S)" "$cancha" "$hora" "$codigo" "$nota" "$nombre"
-  sleep 1
+  sleep 0.5
 done
