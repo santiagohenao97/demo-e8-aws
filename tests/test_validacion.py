@@ -26,6 +26,13 @@ class Tarifa(unittest.TestCase):
     def test_nocturna(self):
         self.assertEqual(tarifa("21:00"), 80000)
 
+    def test_toda_hora_valida_tiene_tarifa(self):
+        # La prueba que faltaba en v1.7.1: 08:00 y 09:00 pasaban la validación y no tenían tarifa (500).
+        for h in range(8, 22):
+            hora = "%02d:00" % h
+            self.assertIsNone(validar({"cancha": 1, "hora": hora, "nombre": "x"})[1])
+            self.assertIn(tarifa(hora), (60000, 80000), hora)
+
 
 class Autorizacion(unittest.TestCase):
     def test_token_correcto(self):

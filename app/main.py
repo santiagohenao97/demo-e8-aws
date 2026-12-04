@@ -3,11 +3,11 @@ import hmac, json, os, re, sqlite3, time, traceback, uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 HORA = re.compile(r"^(0[8-9]|1[0-9]|2[0-1]):00$")  # horas en punto, 08:00 a 21:00
 
 # Tarifa por hora, en pesos: diurna hasta las 17:00, nocturna desde las 18:00.
-TARIFA = {"%02d:00" % h: (60000 if h < 18 else 80000) for h in range(10, 22)}
+TARIFA = {"%02d:00" % h: (60000 if h < 18 else 80000) for h in range(8, 22)}  # de 08:00 a 21:00, como HORA
 
 
 def tarifa(hora):
