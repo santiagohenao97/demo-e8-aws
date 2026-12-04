@@ -14,7 +14,7 @@ NOMBRES=(Camila Andrés Valentina Mateo Sofía Julián Daniela Tomás Laura Feli
 HORAS=(08 09 10 11 12 13 14 15 16 17 18 19 20 21)
 
 echo "Tráfico hacia $URL (Ctrl+C para detener)"
-echo "hora      petición                respuesta"
+echo "hora UTC  petición                respuesta"
 while true; do
   curl -s -o /dev/null -m 5 "$URL/reservas"
   cancha=$((RANDOM % 2 + 1))
@@ -32,6 +32,6 @@ while true; do
     000) nota="sin respuesta" ;;
     *)   nota="" ;;
   esac
-  printf '%s  POST cancha=%s %s:00    %s %s   (%s)\n' "$(date +%H:%M:%S)" "$cancha" "$hora" "$codigo" "$nota" "$nombre"
+  printf '%s  POST cancha=%s %s:00    %s %s   (%s)\n' "$(date -u +%H:%M:%S)" "$cancha" "$hora" "$codigo" "$nota" "$nombre"
   sleep 1
 done
