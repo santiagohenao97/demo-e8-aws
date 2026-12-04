@@ -84,7 +84,7 @@ Compara con la hora de inicio del paso 1.
 
 ```bash
 aws logs tail /reservas-canchas-e8/demostracion/app --region us-east-2 --since 3h \
-  --format short --filter-pattern '{ $.estado >= 500 && $.version != "<versión>" }'
+  --format short --filter-pattern '{ ($.estado >= 500) && ($.version != "<versión>") }'
 ```
 
 Si sale vacío, antes de esa versión no había errores 5xx.
