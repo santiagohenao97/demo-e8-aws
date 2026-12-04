@@ -5,6 +5,7 @@
 #   hablar con SSM (recibir despliegues)        leer secretos de otro proyecto o entorno
 #   BAJAR imágenes de SU repositorio ECR        subir imágenes, ni bajar de otro repositorio
 #   leer SUS secretos: /<proyecto>/<entorno>/*  cambiar la infraestructura
+#   ESCRIBIR en SU grupo de registros           leer registros, borrarlos o crear otros grupos
 
 data "aws_caller_identity" "actual" {}
 
@@ -90,13 +91,21 @@ resource "aws_iam_role_policy" "leer_secretos" {
   policy = data.aws_iam_policy_document.leer_secretos.json
 }
 
-# EL PERMISO QUE SOBRA. La política que AWS sugiere para SSM incluye ssm:GetParameter sobre "*":
-# la máquina podría leer CUALQUIER parámetro de la cuenta, de cualquier proyecto y región.
-resource "aws_iam_role_policy_attachment" "permisos_amplios" {
-  count = var.permisos_amplios ? 1 : 0
+# Docker manda los registros del contenedor a CloudWatch con la identidad de la máquina.
+# Solo puede crear flujos y escribir en SU grupo: no leerlos, ni borrarlos, ni crear otros grupos.
+# (Quien investiga un incidente los lee con SUS credenciales, no con las del servidor.)
+data "aws_iam_policy_document" "escribir_registros" {
+  statement {
+    sid       = "SoloEscribirEnSuGrupo"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.app.arn}:*"]
+  }
+}
 
-  role       = aws_iam_role.servidor.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+resource "aws_iam_role_policy" "escribir_registros" {
+  name   = "escribir-registros"
+  role   = aws_iam_role.servidor.id
+  policy = data.aws_iam_policy_document.escribir_registros.json
 }
 
 resource "aws_iam_instance_profile" "servidor" {

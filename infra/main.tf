@@ -40,7 +40,12 @@ data "aws_ecr_repository" "imagenes" {
   name = var.proyecto
 }
 
-# Balanceador + servidor + reglas de red + identidad de la máquina.
+# El tema de alertas también lo creó base/ (con la suscripción de tu correo). Aquí solo se lee.
+data "aws_sns_topic" "alertas" {
+  name = "${var.proyecto}-alertas"
+}
+
+# Balanceador + servidor + reglas de red + identidad de la máquina + telemetría.
 module "servicio" {
   source = "../modules/servicio"
 
@@ -50,7 +55,7 @@ module "servicio" {
   acceso_cidr         = var.acceso_cidr
   ecr_repositorio_arn = data.aws_ecr_repository.imagenes.arn
 
-  # Las dos exposiciones que el Encuentro 7 encuentra y reduce. En false, no existen.
-  acceso_directo   = var.acceso_directo
-  permisos_amplios = var.permisos_amplios
+  # A quién avisan las alarmas y qué deben hacer al recibir el aviso.
+  tema_alertas_arn = data.aws_sns_topic.alertas.arn
+  enlace_runbook   = "https://github.com/${var.repositorio}/blob/main/RUNBOOK.md"
 }

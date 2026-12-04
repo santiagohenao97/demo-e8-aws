@@ -45,14 +45,24 @@ variable "ruta_salud" {
   default     = "/salud"
 }
 
-variable "acceso_directo" {
-  description = "true abre el servidor a acceso_cidr SIN pasar por el balanceador (la regla que sobra)."
-  type        = bool
-  default     = false
+variable "tema_alertas_arn" {
+  description = "Tema de SNS al que publican las alarmas (lo crea base/)."
+  type        = string
 }
 
-variable "permisos_amplios" {
-  description = "true agrega AmazonSSMManagedInstanceCore: la máquina puede leer CUALQUIER parámetro de la cuenta."
-  type        = bool
-  default     = false
+variable "enlace_runbook" {
+  description = "Dirección del runbook. Va en la descripción de cada alarma: quien recibe el aviso sabe qué hacer."
+  type        = string
+}
+
+variable "umbral_errores" {
+  description = "Errores 5xx por minuto que cuentan como un minuto malo. La alarma pide dos minutos malos seguidos."
+  type        = number
+  default     = 3
+}
+
+variable "dias_registros" {
+  description = "Días que CloudWatch guarda los registros. Más días = más costo."
+  type        = number
+  default     = 7
 }

@@ -3,6 +3,7 @@
 #   1. Bucket S3 donde vive el estado de infra/  (versionado, cifrado, privado)
 #   2. Repositorio ECR donde viven las imágenes  (etiquetas inmutables)
 #   3. Rol que GitHub Actions asume por OIDC     (sin claves guardadas en GitHub)
+#   4. Tema de alertas (SNS)                     (a quién avisan las alarmas de infra/)
 #
 # Su propio estado es LOCAL (base/terraform.tfstate): no puede guardarse en un
 # bucket que todavía no existe. Es el problema del huevo y la gallina.
@@ -259,4 +260,15 @@ resource "aws_iam_role_policy" "github" {
   name   = "publicar-y-desplegar"
   role   = aws_iam_role.github.id
   policy = data.aws_iam_policy_document.permisos_github.json
+}
+
+# ═══════════════════════════ 4. A QUIÉN AVISAN LAS ALARMAS ═════════════════
+# Las alarmas de infra/ publican en este tema; SNS reenvía a quien esté suscrito (un correo).
+# Vive en la base porque se queda entre clases: la suscripción se confirma UNA sola vez.
+# El correo NO va en ningún archivo (el repositorio es público): se suscribe con la CLI
+# (paso 5 del README) y Terraform no lo administra.
+# Sin cifrado propio: el mensaje solo dice qué alarma cambió de estado. Si lo cifras con una
+# llave de KMS, la llave debe dejar publicar a cloudwatch.amazonaws.com o el aviso no llega.
+resource "aws_sns_topic" "alertas" {
+  name = "${var.proyecto}-alertas"
 }

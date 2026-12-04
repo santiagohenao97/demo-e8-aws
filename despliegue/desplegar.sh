@@ -33,6 +33,7 @@ echo "── Antes"
 echo "  versión activa      $ACTIVA"
 echo "  última verificada   ${BUENA:-ninguna}"
 echo "  versión pedida      $VERSION   (comprobación: $MODO)"
+echo "  registros           ${GRUPO_REGISTROS:-solo en el servidor}"
 
 # 1) Preparar: bajar la imagen y leer los secretos. Si algo falla, no se toca nada de lo que corre.
 echo "── 1. Preparar $REGISTRO:$VERSION"
@@ -65,9 +66,19 @@ done
 arrancar() {  # $1 = versión
   docker rm -f "$NOMBRE" >/dev/null 2>&1
   local datos=(); [ -n "$RUTA_DATOS" ] && datos=(-v "$NOMBRE-datos:$RUTA_DATOS")
+  # Registros: Docker manda a CloudWatch todo lo que la app imprime. Un flujo por arranque
+  # (contenedor/versión/hora): cada despliegue o reinicio se ve como un flujo nuevo.
+  # mode=non-blocking: si CloudWatch no responde, se pierden registros, pero la app NO se detiene.
+  # docker logs sigue funcionando en el servidor (Docker guarda una copia local).
+  local registros=()
+  [ -n "${GRUPO_REGISTROS:-}" ] && registros=(--log-driver awslogs
+    --log-opt awslogs-region="$REGION" --log-opt awslogs-group="$GRUPO_REGISTROS"
+    --log-opt awslogs-stream="$NOMBRE/$1/$(date -u +%Y%m%dT%H%M%SZ)"
+    --log-opt mode=non-blocking --log-opt max-buffer-size=4m)
   docker run -d --name "$NOMBRE" --restart unless-stopped -p 80:"$PUERTO_CONTENEDOR" \
-    --env-file "$AQUI/contenedor.env" --env-file "$SECRETOS_ENV" "${datos[@]}" \
-    --label "version=$1" "$REGISTRO:$1" >/dev/null
+    --env-file "$AQUI/contenedor.env" --env-file "$SECRETOS_ENV" "${datos[@]}" "${registros[@]}" \
+    --label "version=$1" "$REGISTRO:$1" >/dev/null \
+    || echo "  ✘ docker run falló (¿la máquina puede escribir en $GRUPO_REGISTROS?)"
 }
 
 comprobar() {  # $1 = modo. Devuelve 0 si la versión pasa.

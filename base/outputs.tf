@@ -18,6 +18,11 @@ output "rol_github" {
   value       = aws_iam_role.github.arn
 }
 
+output "tema_alertas" {
+  description = "Tema de SNS al que publican las alarmas. Suscríbete con: aws sns subscribe (paso 5 del README)."
+  value       = aws_sns_topic.alertas.arn
+}
+
 # ─── Lo que esta capa le entrega a infra/ (se guardan con `terraform output -raw`) ───
 
 output "backend_hcl" {
@@ -31,8 +36,9 @@ output "backend_hcl" {
 output "base_tfvars" {
   description = "Contenido de infra/base.auto.tfvars: los datos del proyecto."
   value       = <<-EOT
-    proyecto = "${var.proyecto}"
-    region   = "${var.region}"
-    entorno  = "${var.entorno}"
+    proyecto    = "${var.proyecto}"
+    region      = "${var.region}"
+    entorno     = "${var.entorno}"
+    repositorio = "${var.repositorio_github}"
   EOT
 }

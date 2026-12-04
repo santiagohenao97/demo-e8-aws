@@ -1,5 +1,6 @@
-import unittest
-from app.main import autorizado, validar
+import io, json, os, tempfile, unittest
+from contextlib import redirect_stdout
+from app.main import autorizado, crear_reserva, id_de_peticion, registrar, validar
 
 
 class Validacion(unittest.TestCase):
@@ -32,5 +33,47 @@ class Autorizacion(unittest.TestCase):
         self.assertFalse(autorizado("Bearer ", ""))
 
 
+class Registros(unittest.TestCase):
+    def test_usa_el_id_del_balanceador(self):
+        cab = {"X-Amzn-Trace-Id": "Root=1-6750a1b2-0a1b2c3d4e5f60718293a4b5"}
+        self.assertEqual(id_de_peticion(cab), "1-6750a1b2-0a1b2c3d4e5f60718293a4b5")
+
+    def test_acepta_un_id_propio(self):
+        self.assertEqual(id_de_peticion({"X-Id-Peticion": "comprobacion-1"}), "comprobacion-1")
+
+    def test_rechaza_un_id_con_caracteres_raros(self):
+        self.assertNotEqual(id_de_peticion({"X-Id-Peticion": "a b\n{}"}), "a b\n{}")
+
+    def test_sin_cabeceras_crea_uno(self):
+        self.assertEqual(len(id_de_peticion({})), 16)
+
+    def test_una_linea_json_con_momento_y_version(self):
+        salida = io.StringIO()
+        with redirect_stdout(salida):
+            registrar("info", "peticion", id_peticion="abc", estado=201)
+        linea = json.loads(salida.getvalue())
+        self.assertEqual(linea["estado"], 201)
+        self.assertTrue(linea["momento"].endswith("Z"))  # UTC
+        self.assertIn("version", linea)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BaseDeDatos(unittest.TestCase):
+    def setUp(self):
+        self.carpeta = tempfile.TemporaryDirectory()
+        self.antes = os.environ.get("DATABASE_PATH")
+        os.environ["DATABASE_PATH"] = os.path.join(self.carpeta.name, "reservas.db")
+
+    def tearDown(self):
+        os.environ.pop("DATABASE_PATH")
+        if self.antes is not None:
+            os.environ["DATABASE_PATH"] = self.antes
+        self.carpeta.cleanup()
+
+    def test_una_reserva_repetida_no_bloquea_las_siguientes(self):
+        self.assertIsNotNone(crear_reserva({"cancha": 1, "hora": "10:00", "nombre": "Camila"}))
+        self.assertIsNone(crear_reserva({"cancha": 1, "hora": "10:00", "nombre": "Mateo"}))   # ocupada: 409
+        self.assertIsNotNone(crear_reserva({"cancha": 1, "hora": "11:00", "nombre": "Laura"}))  # antes: database is locked
