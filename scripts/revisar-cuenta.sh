@@ -24,7 +24,7 @@ command -v aws >/dev/null && ok "aws $(aws --version 2>&1 | cut -d' ' -f1 | cut 
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then ok "gh con sesión iniciada"
 else aviso "gh no está instalado o no tiene sesión: lo necesitas en el paso 4"; fi
 command -v session-manager-plugin >/dev/null && ok "session-manager-plugin (entrar al servidor sin SSH)" \
-  || aviso "falta session-manager-plugin: lo necesitas para entrar al servidor en el paso 10"
+  || aviso "falta session-manager-plugin: lo necesitas para entrar al servidor (RUNBOOK.md)"
 
 echo "== Proyecto (base/terraform.tfvars)"
 ok "proyecto=$PROYECTO · región=$REGION · entorno=$ENTORNO"
@@ -64,6 +64,15 @@ SECRETO="/$PROYECTO/$ENTORNO/token-admin"
 if aws ssm describe-parameters --region "$REGION" --parameter-filters "Key=Name,Values=$SECRETO" --query 'Parameters[0].Type' --output text 2>/dev/null | grep -q SecureString; then
   ok "secreto $SECRETO (SecureString; el valor no se muestra)"
 else aviso "aún no existe el secreto $SECRETO (paso 5)"; fi
+# El tema de alertas: se muestra el nombre, no el ARN (trae el ID de la cuenta).
+TEMA=$(aws sns list-topics --region "$REGION" --query "Topics[?ends_with(TopicArn, ':$PROYECTO-alertas')].TopicArn | [0]" --output text 2>/dev/null)
+if [[ "$TEMA" == arn:* ]]; then
+  conf=$(aws sns list-subscriptions-by-topic --region "$REGION" --topic-arn "$TEMA" --query "length(Subscriptions[?SubscriptionArn!='PendingConfirmation'])" --output text 2>/dev/null)
+  pend=$(aws sns list-subscriptions-by-topic --region "$REGION" --topic-arn "$TEMA" --query "length(Subscriptions[?SubscriptionArn=='PendingConfirmation'])" --output text 2>/dev/null)
+  if [ "${conf:-0}" -ge 1 ] 2>/dev/null; then ok "tema de alertas $PROYECTO-alertas: $conf suscripción(es) confirmada(s)"
+  else aviso "el tema $PROYECTO-alertas no tiene suscripciones confirmadas: las alarmas sonarán sin avisarle a nadie (paso 5)"; fi
+  [ "${pend:-0}" -ge 1 ] 2>/dev/null && aviso "$pend suscripción(es) sin confirmar: abre el correo de AWS Notifications y confirma"
+else aviso "aún no existe el tema de alertas $PROYECTO-alertas (paso 2)"; fi
 if command -v gh >/dev/null; then
   real=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix 2>/dev/null)
   if [ -z "$real" ]; then aviso "no pude consultar cómo se presenta $REPO ante AWS (¿existe el repo?)"
@@ -93,10 +102,10 @@ if [[ "$vpc" == vpc-* && "$sub" == subnet-* && "$ami" == ami-* ]]; then
 fi
 fuente="$ARN"
 [[ "$ARN" == *":assumed-role/"* ]] && fuente=$(aws iam get-role --role-name "$(echo "$ARN" | cut -d/ -f2)" --query Role.Arn --output text 2>/dev/null || echo "")
-acciones="ec2:TerminateInstances ec2:CreateSecurityGroup ec2:DeleteSecurityGroup iam:CreateRole iam:PassRole iam:CreateInstanceProfile iam:PutRolePolicy s3:CreateBucket s3:PutBucketPolicy ecr:CreateRepository elasticloadbalancing:CreateLoadBalancer elasticloadbalancing:CreateTargetGroup ssm:PutParameter ssm:StartSession"
+acciones="ec2:TerminateInstances ec2:CreateSecurityGroup ec2:DeleteSecurityGroup iam:CreateRole iam:PassRole iam:CreateInstanceProfile iam:PutRolePolicy s3:CreateBucket s3:PutBucketPolicy ecr:CreateRepository elasticloadbalancing:CreateLoadBalancer elasticloadbalancing:CreateTargetGroup ssm:PutParameter ssm:StartSession logs:CreateLogGroup logs:FilterLogEvents cloudwatch:PutMetricAlarm cloudwatch:PutDashboard sns:CreateTopic sns:Subscribe"
 if [ -n "$fuente" ] && sim=$(aws iam simulate-principal-policy --policy-source-arn "$fuente" --action-names $acciones \
      --query 'EvaluationResults[?EvalDecision!=`allowed`].EvalActionName' --output text 2>/dev/null); then
-  [ -z "$sim" ] && ok "EC2, IAM, S3, ECR, balanceadores y Parameter Store" || falla "te faltan permisos: $sim"
+  [ -z "$sim" ] && ok "EC2, IAM, S3, ECR, balanceadores, Parameter Store, CloudWatch y SNS" || falla "te faltan permisos: $sim"
 else aviso "no pude usar el simulador de IAM; si tu rol es de administrador no hay problema"; fi
 
 echo "== Lo que ya está encendido"
