@@ -1,6 +1,6 @@
 import io, json, os, tempfile, unittest
 from contextlib import redirect_stdout
-from app.main import autorizado, crear_reserva, id_de_peticion, registrar, validar
+from app.main import autorizado, crear_reserva, id_de_peticion, registrar, tarifa, validar
 
 
 class Validacion(unittest.TestCase):
@@ -17,6 +17,14 @@ class Validacion(unittest.TestCase):
 
     def test_nombre_vacio(self):
         self.assertIsNotNone(validar({"cancha": 1, "hora": "10:00", "nombre": " "})[1])
+
+
+class Tarifa(unittest.TestCase):
+    def test_diurna(self):
+        self.assertEqual(tarifa("10:00"), 60000)
+
+    def test_nocturna(self):
+        self.assertEqual(tarifa("21:00"), 80000)
 
 
 class Autorizacion(unittest.TestCase):

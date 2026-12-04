@@ -3,8 +3,15 @@ import hmac, json, os, re, sqlite3, time, traceback, uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 HORA = re.compile(r"^(0[8-9]|1[0-9]|2[0-1]):00$")  # horas en punto, 08:00 a 21:00
+
+# Tarifa por hora, en pesos: diurna hasta las 17:00, nocturna desde las 18:00.
+TARIFA = {"%02d:00" % h: (60000 if h < 18 else 80000) for h in range(10, 22)}
+
+
+def tarifa(hora):
+    return TARIFA[hora]
 
 
 def validar(d):
@@ -136,10 +143,11 @@ class H(BaseHTTPRequestHandler):
         if err:
             return self._send(400, {"error": err})
         self.contexto = {"cancha": d["cancha"], "hora": d["hora"]}
+        precio = tarifa(d["hora"])
         nueva = crear_reserva(d)
         if nueva is None:
             return self._send(409, {"error": "esa cancha ya está reservada a esa hora"})
-        self._send(201, dict(id=nueva, **d, version=VERSION))
+        self._send(201, dict(id=nueva, **d, tarifa=precio, version=VERSION))
 
     def _delete(self):
         m = re.match(r"^/reservas/(\d+)$", self.path)
