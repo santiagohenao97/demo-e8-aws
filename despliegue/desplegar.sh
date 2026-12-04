@@ -23,7 +23,8 @@ cierre() {
   rm -f "$ESTADO/secretos.env"
   echo "── Después"
   echo "  versión activa      $(cat "$ESTADO/version-activa" 2>/dev/null || echo ninguna)"
-  echo "  contenedor          $(docker inspect -f '{{.Config.Image}}  ({{.State.Status}})' "$NOMBRE" 2>/dev/null || echo ninguno)"
+  # Sin la dirección del registro: trae el ID de la cuenta y este resumen se muestra en pantalla.
+  echo "  contenedor          $( (docker inspect -f '{{.Config.Image}}  ({{.State.Status}})' "$NOMBRE" 2>/dev/null || echo ninguno) | sed 's#^[^/]*/##')"
   echo "── Historial (últimos 5)"
   tail -5 "$ESTADO/historial.log" 2>/dev/null | sed 's/^/  /'
 }
@@ -36,7 +37,7 @@ echo "  versión pedida      $VERSION   (comprobación: $MODO)"
 echo "  registros           ${GRUPO_REGISTROS:-solo en el servidor}"
 
 # 1) Preparar: bajar la imagen y leer los secretos. Si algo falla, no se toca nada de lo que corre.
-echo "── 1. Preparar $REGISTRO:$VERSION"
+echo "── 1. Preparar ${REGISTRO#*/}:$VERSION"   # sin la dirección del registro (trae el ID de la cuenta)
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${REGISTRO%%/*}" >/dev/null \
   || { echo "  ✘ no pude iniciar sesión en ECR"; echo "RESULTADO no se desplegó $VERSION: sin acceso a ECR (falla de acceso, no de versión)"; exit 2; }
 docker pull -q "$REGISTRO:$VERSION" >/dev/null \
