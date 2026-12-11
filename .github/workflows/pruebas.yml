@@ -1,0 +1,28 @@
+# PRUEBAS: corren en cada pull request hacia main y en cada push a main.
+# Un cambio que rompe una prueba se ve en rojo ANTES de fusionarse, no después de publicarse.
+#
+# Seguridad: 'pull_request' (nunca 'pull_request_target'). Un pull request que viene de un fork
+# corre con permisos de solo lectura y SIN secretos ni variables del entorno: no puede tocar AWS.
+# Este flujo no pide credenciales: solo corre las pruebas.
+name: pruebas
+run-name: pruebas ${{ github.event.pull_request.title || github.ref_name }}
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Traer el código del cambio
+        uses: actions/checkout@v4
+
+      - name: Pruebas unitarias
+        run: python3 -m unittest discover -s tests -v

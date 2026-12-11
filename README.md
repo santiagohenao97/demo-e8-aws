@@ -293,14 +293,17 @@ terraform -chdir=infra destroy -var "acceso_cidr=$(curl -s https://checkip.amazo
 
 ## Lo mismo sin nube
 
-Las señales de la app no dependen de AWS: en tu equipo, con Docker.
+Las señales de la app no dependen de AWS: en tu equipo, con Docker y `jq`.
 
 ```bash
 docker build -t reservas:local .
-docker run -d --name reservas -p 8080:8000 -e TOKEN_ADMIN=local reservas:local
+docker run -d --name reservas -p 8080:8000 -e TOKEN_ADMIN=local \
+  -v reservas-datos:/data reservas:local
 bash scripts/trafico.sh http://localhost:8080          # en otra terminal
 docker logs -f reservas | jq -c 'select(.estado >= 400)'
 ```
+
+El volumen `reservas-datos` guarda la base en `/data`, como hace el despliegue en AWS. Sin él, toda reserva responde `500` (`unable to open database file`) aunque `/salud` diga `ok`: la salud no abre la base.
 
 Sirve para razonar y practicar: filtrar, seguir un id, distinguir 4xx de 5xx. **No** es una alerta: nadie se entera si no está mirando.
 
@@ -328,9 +331,11 @@ Si tu proyecto no está en AWS: Docker y `docker logs`, el panel de logs de tu p
 
 ## Qué se verificó
 
-**En local (3 de diciembre de 2026):** las 16 pruebas pasan en `v1.7.2`; la prueba nueva falla contra `v1.7.1` (`KeyError: '08:00'`). Con Docker: `v1.7.0` registra una línea JSON por petición y devuelve `X-Id-Peticion` (reutiliza `X-Amzn-Trace-Id` si viene); `v1.7.1` pasa `comprobacion.sh` y responde `500` con `KeyError('08:00')` y `donde: tarifa:14` a una reserva de las 08:00. `terraform validate` pasa en `base/` e `infra/`.
+**En local (3 de diciembre de 2026):** las 17 pruebas pasan en `v1.7.2`; la prueba nueva falla contra `v1.7.1` (`KeyError: '08:00'`). Con Docker: `v1.7.0` registra una línea JSON por petición y devuelve `X-Id-Peticion` (reutiliza `X-Amzn-Trace-Id` si viene); `v1.7.1` pasa `comprobacion.sh` y responde `500` con `KeyError('08:00')` y `donde: tarifa:14` a una reserva de las 08:00. `terraform validate` pasa en `base/` e `infra/`.
 
-**En AWS: pendiente de ensayo.**
+**En AWS (4 de diciembre de 2026, ensayo y clase; repetido el 10 de diciembre):** `apply` con `21 to add`; `v1.7.0` desplegada y verificada; `v1.7.1` pasa la comprobación y responde `500` a las 08:00 y 09:00; la alarma `errores-5xx` sonó unos 5 minutos después del despliegue (las métricas del balanceador llegan con unos 3 minutos de retraso); revertir a `v1.7.0` tomó 27 segundos y la reserva de las 08:00 volvió a dar `201`; `destroy` con `21 destroyed`. Las ejecuciones están en la pestaña Actions del repositorio.
+
+**Auditoría (Encuentro 9, 8 de diciembre):** desde un clon limpio, el arranque sin nube fallaba porque al `docker run` le faltaba el volumen (corregido arriba), las pruebas solo corrían al publicar una etiqueta (ahora también en cada pull request: `.github/workflows/pruebas.yml`) y este apartado decía 16 pruebas: son 17. La versión auditada quedó con la etiqueta `auditoria-e9`.
 
 ## Qué NO demuestra
 
