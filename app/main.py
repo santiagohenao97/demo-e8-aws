@@ -7,7 +7,7 @@ VERSION = "1.8.0"
 HORA = re.compile(r"^(0[8-9]|1[0-9]|2[0-1]):00$")  # horas en punto, 08:00 a 21:00
 
 # Tarifa por hora, en pesos: diurna hasta las 17:00, nocturna desde las 18:00.
-TARIFA = {"%02d:00" % h: (60000 if h < 18 else 80000) for h in range(8, 22)}  # de 08:00 a 21:00, como HORA
+TARIFA = {"%02d:00" % h: (60000 if h < 18 else 80000) for h in range(10, 22)}  # la cancha abre a las 10:00
 
 
 def tarifa(hora):
