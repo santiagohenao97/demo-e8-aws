@@ -180,6 +180,7 @@ def activa(tipo):
         return tipo in ACTIVAS
 
 
+MAX_CUERPO = 4096  # bytes
 CONSOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "consola.html")
 
 
@@ -268,7 +269,11 @@ class H(BaseHTTPRequestHandler):
         self._send(404, {"error": "no existe"})
 
     def _leer_json(self):
+        """Lee el cuerpo JSON. Un cuerpo de más de 4 KB no se lee: así nadie agota la memoria
+        del servidor con un POST gigante (ninguna petición legítima pasa de unos cientos de bytes)."""
         n = int(self.headers.get("Content-Length", 0) or 0)
+        if n < 0 or n > MAX_CUERPO:
+            raise ValueError("cuerpo demasiado grande")
         return json.loads(self.rfile.read(n) or b"{}")
 
     def _post(self):
