@@ -76,8 +76,9 @@ resource "aws_cloudwatch_metric_alarm" "sin_servidor_sano" {
   ok_actions    = [var.tema_alertas_arn]
 }
 
-# ═══ Panel: las cuatro señales doradas del balanceador y los errores de los registros ═══
-# Opcional: la demostración se hace con la CLI. Ojo: la consola muestra el ID de la cuenta.
+# ═══ Panel: el estado de las alarmas, las cuatro señales doradas del balanceador y los errores de los registros ═══
+# Lo mismo que leen describe-alarms y aws logs tail, en una sola pantalla.
+# Consola de CloudWatch → Paneles → <nombre>-<entorno>.
 locals {
   region_actual = data.aws_region.actual.region
   dim_lb        = ["LoadBalancer", aws_lb.servicio.arn_suffix]
@@ -88,14 +89,22 @@ resource "aws_cloudwatch_dashboard" "servicio" {
   dashboard_body = jsonencode({
     widgets = [
       {
-        type = "metric", x = 0, y = 0, width = 12, height = 6
+        # El estado de las dos alarmas: verde (OK), rojo (ALARM), gris (sin datos).
+        type = "alarm", x = 0, y = 0, width = 24, height = 2
+        properties = {
+          title  = "Alarmas · ¿alguien tiene que actuar ahora?"
+          alarms = [aws_cloudwatch_metric_alarm.errores_5xx.arn, aws_cloudwatch_metric_alarm.sin_servidor_sano.arn]
+        }
+      },
+      {
+        type = "metric", x = 0, y = 2, width = 12, height = 6
         properties = {
           title   = "Tráfico · peticiones por minuto", region = local.region_actual, view = "timeSeries", period = 60, stat = "Sum"
           metrics = [concat(["AWS/ApplicationELB", "RequestCount"], local.dim_lb, [{ label = "peticiones" }])]
         }
       },
       {
-        type = "metric", x = 12, y = 0, width = 12, height = 6
+        type = "metric", x = 12, y = 2, width = 12, height = 6
         properties = {
           title = "Errores · respuestas por minuto", region = local.region_actual, view = "timeSeries", period = 60, stat = "Sum"
           metrics = [
@@ -107,7 +116,7 @@ resource "aws_cloudwatch_dashboard" "servicio" {
         }
       },
       {
-        type = "metric", x = 0, y = 6, width = 12, height = 6
+        type = "metric", x = 0, y = 8, width = 12, height = 6
         properties = {
           title = "Latencia · segundos que tarda la app", region = local.region_actual, view = "timeSeries", period = 60
           metrics = [
@@ -118,7 +127,7 @@ resource "aws_cloudwatch_dashboard" "servicio" {
         }
       },
       {
-        type = "metric", x = 12, y = 6, width = 12, height = 6
+        type = "metric", x = 12, y = 8, width = 12, height = 6
         properties = {
           title = "Saturación y salud · servidores sanos", region = local.region_actual, view = "timeSeries", period = 60
           metrics = [
@@ -128,7 +137,7 @@ resource "aws_cloudwatch_dashboard" "servicio" {
         }
       },
       {
-        type = "log", x = 0, y = 12, width = 24, height = 6
+        type = "log", x = 0, y = 14, width = 24, height = 6
         properties = {
           title  = "Registros · últimas peticiones con error 5xx"
           region = local.region_actual

@@ -149,7 +149,7 @@ terraform -chdir=infra apply -var "acceso_cidr=$(curl -s https://checkip.amazona
 terraform -chdir=infra output
 ```
 
-Ninguna salida es un ARN: un ARN trae el ID de la cuenta y la salida de `apply` queda en pantalla.
+Los mismos recursos, en la consola de CloudWatch (región `us-east-2`): **Alarmas** lista las dos; **Paneles → `reservas-canchas-e8-demostracion`** muestra el estado de las alarmas, el tráfico, los errores con la línea del umbral, la latencia, los servidores sanos y los últimos 5xx de los registros.
 
 **A los dos o tres minutos llega el primer aviso:** `ALARM: "reservas-canchas-e8-demostracion-sin-servidor-sano"`. Es correcto: todavía no corre ninguna versión, así que el balanceador no tiene ningún servidor sano. Una alarma que nunca has visto sonar no está probada.
 
@@ -217,7 +217,7 @@ aws cloudwatch describe-alarms --region us-east-2 --alarm-name-prefix reservas-c
   --query 'MetricAlarms[].[AlarmName,StateValue]' --output table
 ```
 
-Las dos en `OK`. **Las métricas** se ven en el panel (consola de CloudWatch → Paneles → `reservas-canchas-e8-demostracion`). Ojo: la consola muestra el ID de la cuenta.
+Las dos en `OK`. **Las métricas** se ven en el panel (consola de CloudWatch → Paneles → `reservas-canchas-e8-demostracion`).
 
 ## 9. Una falla controlada
 
