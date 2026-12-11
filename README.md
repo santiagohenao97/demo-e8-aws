@@ -27,7 +27,7 @@ La app es **reservas-canchas** (la misma del curso). Trae tres versiones nuevas:
 
 ```
 demo-e8-aws/
-├── app/  tests/  Dockerfile    ← TU aplicación (app/main.py: registrar() e id_de_peticion())
+├── app/  tests/  Dockerfile    ← TU aplicación (app/main.py: registrar() e id_de_peticion(); app/consola.html: la consola de fallas)
 ├── base/                       ← UNA vez por proyecto: estado, repositorio ECR, rol de GitHub y TEMA DE ALERTAS
 ├── infra/                      ← el servicio. Su estado vive en S3
 ├── modules/servicio/
@@ -291,6 +291,38 @@ terraform -chdir=infra destroy -var "acceso_cidr=$(curl -s https://checkip.amazo
 
 ---
 
+## Día de caos: la consola de fallas (Encuentro 10)
+
+`v1.8.0` agrega una página en la raíz del servicio (`/`): se reserva una cancha y, con un botón, **se inyecta una falla**. Varias personas a la vez, sin pull request: el servicio se rompe en vivo y quien está de guardia lo levanta con [`RUNBOOK.md`](RUNBOOK.md) (empieza por «Día de caos»).
+
+| Botón | Qué hace | ¿Avisa? |
+|---|---|---|
+| 💥 Errores al reservar | La mitad de las reservas responde `500` | `errores-5xx`, en 1 a 2 minutos |
+| 🔥 Caída total | Todo responde `503`, `/salud` incluida | `errores-5xx` y `sin-servidor-sano` |
+| 🐢 Lentitud | `/reservas` tarda 3 segundos | No: no hay alarma de latencia |
+| 🔌 Tumbar el proceso | El proceso termina; Docker lo vuelve a arrancar (y se llevan las otras fallas) | No |
+| 🗑 Borrar los datos | Borra todas las reservas | No, y no se recuperan: no hay respaldo |
+
+Las fallas solo se pueden inyectar con una **ronda abierta**. La ronda la abre, la cierra y la marca recuperada quien tiene el token de administración, en `/#admin`. El marcador mide cuánto se tardó en recuperar cada ronda: desde la primera falla hasta la verificación.
+
+**Las alarmas, más rápidas.** `errores-5xx` ya no lee las métricas del balanceador (llegan con unos 3 minutos de retraso): cuenta los 5xx en los registros de la app con un filtro de métrica, y suena con **un** minuto malo. `sin-servidor-sano` sigue en el balanceador, con un minuto en lugar de dos. Sonar antes tiene un precio: también puede sonar por un pico suelto.
+
+**Para que entre el grupo**, el balanceador se abre a todo internet **solo durante la clase**. No se hace aflojando `acceso_cidr` (sigue prohibiendo `0.0.0.0/0`): es una regla aparte que solo existe si se pide.
+
+```bash
+gh workflow run desplegar.yml -f version=v1.8.0
+terraform -chdir=infra apply -var "acceso_cidr=$(curl -s https://checkip.amazonaws.com)/32" -var abrir_al_publico=true    # 1 to add
+terraform -chdir=infra output -raw url                                                                                    # la dirección para el grupo
+```
+
+Al terminar, se cierra igual (`1 to destroy`), o se destruye todo como en el paso 12:
+
+```bash
+terraform -chdir=infra apply -var "acceso_cidr=$(curl -s https://checkip.amazonaws.com)/32" -var abrir_al_publico=false
+```
+
+⚠ El servicio es HTTP, sin cifrar: el token de administración viaja en claro mientras está abierto. Es un token de demostración; cámbialo después (paso 5) si vas a reutilizar la cuenta.
+
 ## Lo mismo sin nube
 
 Las señales de la app no dependen de AWS: en tu equipo, con Docker y `jq`.
@@ -306,6 +338,8 @@ docker logs -f reservas | jq -c 'select(.estado >= 400)'
 El volumen `reservas-datos` guarda la base en `/data`, como hace el despliegue en AWS. Sin él, toda reserva responde `500` (`unable to open database file`) aunque `/salud` diga `ok`: la salud no abre la base.
 
 Sirve para razonar y practicar: filtrar, seguir un id, distinguir 4xx de 5xx. **No** es una alerta: nadie se entera si no está mirando.
+
+Con `v1.8.0` (o `main`), la consola de fallas está en http://localhost:8080 y su administración en http://localhost:8080/#admin, con el token `local`. Para que «tumbar el proceso» se levante solo, como en AWS, agrega `--restart unless-stopped` al `docker run`.
 
 ## Practicar con registros ficticios
 

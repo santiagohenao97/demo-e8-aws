@@ -7,6 +7,7 @@ Para quien recibe el aviso de una alarma. **No hace falta conocer el código.** 
 | Servicio | `reservas-canchas-e8` · entorno `demostracion` · región `us-east-2` |
 | Registros | CloudWatch Logs, grupo `/reservas-canchas-e8/demostracion/app` (7 días) |
 | Alarmas | `reservas-canchas-e8-demostracion-errores-5xx` · `reservas-canchas-e8-demostracion-sin-servidor-sano` |
+| Consola de fallas | La página principal del servicio (`v1.8.0`). Administración de rondas: `/#admin`, con el token |
 | Desplegar o revertir | `gh workflow run desplegar.yml -f version=<versión>` |
 | Horas | Todo en **UTC**. Colombia = UTC − 5 (las 20:14 UTC son las 15:14 en Colombia) |
 
@@ -21,9 +22,40 @@ En Git Bash (Windows), antepón `MSYS_NO_PATHCONV=1` a los comandos que llevan `
 
 ---
 
+## Día de caos (Encuentro 10): ¿cuál de las cinco fallas es?
+
+La consola de fallas (`v1.8.0`, la página principal del servicio) deja que cualquiera rompa el servicio con un botón mientras la ronda está abierta. Unas avisan y otras no. **Empieza aquí**, con el síntoma:
+
+| Lo que ves | Falla probable | ¿Avisa? | Ve a |
+|---|---|---|---|
+| Algunas reservas responden `500` | 💥 Errores al reservar | Sí: `errores-5xx`, en 1 a 2 minutos | [errores-5xx](#alarma-errores-5xx) |
+| Todo responde `503`, `/salud` incluida | 🔥 Caída total | Sí: `errores-5xx` primero, `sin-servidor-sano` después | [sin-servidor-sano](#alarma-sin-servidor-sano) |
+| Todo funciona, pero tarda 3 segundos | 🐢 Lentitud | **No.** No hay alarma de latencia | [Sin alarma: lentitud](#sin-alarma-lentitud) |
+| Se cortó un momento y volvió solo | 🔌 Tumbar el proceso | **No.** Docker lo levantó | [Sin alarma: reinicios](#sin-alarma-reinicios) |
+| Las reservas desaparecieron | 🗑 Borrar los datos | **No** | [Sin alarma: datos borrados](#sin-alarma-datos-borrados) |
+
+Para confirmar qué se inyectó, y cuándo:
+
+```bash
+aws logs tail /reservas-canchas-e8/demostracion/app --region us-east-2 --since 30m \
+  --format short --filter-pattern '{ $.evento = "falla_inyectada" }'
+```
+
+**La mitigación de las tres primeras es la misma: un contenedor limpio.** Esas fallas viven en la memoria del proceso; un despliegue de la **misma** versión arranca un contenedor nuevo, sin ellas:
+
+```bash
+gh workflow run desplegar.yml -f version=v1.8.0 && sleep 5 && gh run watch
+```
+
+Antes de desplegar, **cierra la ronda** en la consola (`/#admin`): si no, alguien vuelve a romperlo mientras te recuperas. Y al verificar, márcala **recuperada**: el marcador mide desde la primera falla hasta ese momento.
+
+⚠ Un contenedor limpio **no** devuelve datos borrados: el volumen sobrevive al despliegue, con lo que tenga (o sin lo que le borraron).
+
+---
+
 ## Alarma: errores-5xx
 
-**Qué significa:** la app respondió **3 o más errores 5xx por minuto, dos minutos seguidos**. Un 5xx es una falla del servicio. Los 4xx (dato inválido, cancha ocupada, borrar sin token) son del usuario y no cuentan.
+**Qué significa:** la app respondió **3 o más errores 5xx en un minuto**. Se cuentan en los registros de la app (un filtro de métrica), no en el balanceador: por eso avisa en 1 a 2 minutos y no en 5. Un 5xx es una falla del servicio. Los 4xx (dato inválido, cancha ocupada, borrar sin token) son del usuario y no cuentan.
 **A quién afecta:** a los usuarios cuyas peticiones fallan. Pueden ser todos o solo algunos: el paso 3 lo dice.
 
 ### 1. Comprobación inicial: ¿sigue pasando?
@@ -105,6 +137,7 @@ Si un usuario reporta la falla, el id viene en su respuesta (`"id_peticion"`) y 
 | Lo que encontraste | Qué haces |
 |---|---|
 | Los errores empezaron con un despliegue, antes no había, y `donde` apunta a código de esa versión | **Revertir**: desplegar la versión anterior (abajo) |
+| El `error` dice `falla inyectada desde la consola` (o hay líneas `falla_inyectada` del paso de arriba) | **Contenedor limpio**: desplegar otra vez la **misma** versión. Revertir no sirve: el código no cambió |
 | Los errores no coinciden con un despliegue (`database is locked`, `readonly database`, disco lleno…) | **No revertas**: el código no cambió. Escala con lo que anotaste |
 | No estás seguro | **Escala**. No adivines |
 
@@ -127,7 +160,7 @@ curl -s -m 5 -o /dev/null -w '%{http_code}\n' -X POST "$(terraform -chdir=infra 
 
 `201` (o `409` si ya estaba ocupada) → ya no falla. `500` → no se arregló: vuelve al paso 3.
 
-En 2 o 3 minutos, repite el paso 1: debe decir `OK`. También llega un aviso de `OK`.
+En 1 o 2 minutos, repite el paso 1: debe decir `OK`. También llega un aviso de `OK`.
 
 ### 8. Registra
 
@@ -168,6 +201,10 @@ curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$(terraform -chdir=infra output -
 
 `502` o `503` confirman: el balanceador responde, pero no tiene a quién pasarle la petición. Un timeout: revisa primero que tu IP no haya cambiado (paso 6 del README).
 
+Si el cuerpo dice `{"error": "servicio no disponible", …}`, ese `503` lo respondió **la app**, no el balanceador: es la 🔥 caída total. Mitigación: contenedor limpio (arriba).
+
+⚠ **El balanceador abre en falla.** Si *todos* sus servidores están enfermos, igual les manda tráfico: prefiere intentarlo a rechazarlo todo. Por eso, cuando solo falla `/salud`, esta alarma suena y aun así los usuarios pueden estar bien. La alarma dice qué ve el balanceador, no qué siente el usuario.
+
 ### 2. ¿Por qué el balanceador no lo ve sano?
 
 ```bash
@@ -202,6 +239,7 @@ exit
 | Lo que encontraste | Qué haces |
 |---|---|
 | El contenedor está detenido (`Exited`) | Desplegar otra vez la versión activa (`tail` del historial): `gh workflow run desplegar.yml -f version=<activa>` |
+| El contenedor corre, pero responde `503` con `servicio no disponible` | 🔥 Caída total inyectada: contenedor limpio, con la misma versión |
 | No hay contenedor y el historial está vacío | Nunca se desplegó: despliega una versión |
 | La sesión no abre o SSM no ve el servidor | Escala: el servidor no responde |
 
@@ -211,8 +249,53 @@ exit
 
 ---
 
+## Sin alarma: lentitud
+
+**Nadie te avisa.** Te enteras porque un usuario se queja, o porque lo ves en la consola (`lento · 3.0 s`).
+
+```bash
+curl -s -o /dev/null -w '%{http_code} en %{time_total} s\n' "$(terraform -chdir=infra output -raw url)/reservas"
+```
+
+```bash
+aws logs tail /reservas-canchas-e8/demostracion/app --region us-east-2 --since 10m \
+  --format short --filter-pattern '{ $.duracion_ms > 1000 }'
+```
+
+Las líneas lentas traen `"falla": "lentitud"`. **Mitiga** con un contenedor limpio. **Pendiente:** una alarma de latencia (`TargetResponseTime` p90 del balanceador). Mientras no exista, esta falla es una limitación declarada.
+
+---
+
+## Sin alarma: reinicios
+
+El proceso terminó y Docker lo volvió a arrancar en uno o dos segundos (`--restart unless-stopped`). Nadie se entera… y **de paso se borran las demás fallas en memoria**: el servicio "se arregló solo" sin que nadie sepa qué pasó.
+
+```bash
+aws logs tail /reservas-canchas-e8/demostracion/app --region us-east-2 --since 30m \
+  --format short --filter-pattern '{ $.evento = "arranque" }'
+```
+
+Un `arranque` **sin** despliegue en `gh run list` es un reinicio. Si se repite, Docker espera cada vez más antes de volver a arrancarlo, y ahí sí se nota. **No hay nada que mitigar** si ya volvió; **sí hay que registrarlo**: un servicio que se reinicia solo esconde su causa.
+
+---
+
+## Sin alarma: datos borrados
+
+`GET /reservas` responde `[]`. No es un error: es una respuesta válida y vacía.
+
+```bash
+aws logs tail /reservas-canchas-e8/demostracion/app --region us-east-2 --since 30m \
+  --format short --filter-pattern '{ $.tipo = "borrar" }'
+```
+
+**Ni revertir ni un contenedor limpio los devuelve**: el volumen sobrevive a los despliegues tal como quedó. Lo único que los recupera es un respaldo, y este servicio **no tiene**. Escríbelo en el incidente como causa y como pendiente.
+
+---
+
 ## Lo que este runbook no ve
 
+- **La lentitud**: no hay alarma de latencia. Ver [Sin alarma: lentitud](#sin-alarma-lentitud).
+- **Los reinicios y los datos borrados**: quedan en los registros, pero nadie avisa.
 - **Dentro de SQLite y del volumen**: bloqueos, espacio, archivos dañados. Solo se ven como errores en los registros.
 - **Memoria y disco del servidor**: CloudWatch no los mide sin instalar un agente.
 - **Peticiones que no llegaron al balanceador** (un nombre mal escrito, una IP sin permiso): para el servicio no existieron.

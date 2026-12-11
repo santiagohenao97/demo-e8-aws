@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reservas de canchas · consola de fallas</title>
+<style>
+:root{--bg:#0E0F13;--panel:#181A21;--panel2:#20232C;--line:#2E3240;--ink:#F2F0EB;--muted:#A3A8B6;--dim:#6F7484;
+  --or:#FE7D2E;--mg:#E5479F;--gr:#8FD13A;--am:#F5C542;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:0}
+h2{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:700}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-family:var(--mono);font-size:.85rem}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.pill.ok i{background:var(--gr)}.pill.lento i{background:var(--am)}.pill.mal i{background:var(--mg);animation:lat 1s infinite}
+@keyframes lat{50%{opacity:.3}}
+.banner{border-radius:16px;padding:14px 18px;margin-bottom:14px;font-weight:700;font-size:1.05rem;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line)}
+.banner.abierta{background:rgba(229,71,159,.16);border-color:var(--mg)}
+.banner.respuesta{background:rgba(245,197,66,.12);border-color:var(--am)}
+.banner.recuperada{background:rgba(143,209,58,.13);border-color:var(--gr)}
+.reloj{font-family:var(--mono);font-size:1.5rem}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+.desliza{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.yo{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.yo input,.adm input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px 12px;font-size:1rem}
+.tabla{display:grid;grid-template-columns:4.2em repeat(14,minmax(0,1fr));gap:3px;font-size:.72rem}
+.tabla .h{color:var(--dim);text-align:center;font-family:var(--mono)}
+.tabla .c{color:var(--muted);align-self:center}
+.tabla button{aspect-ratio:1;min-height:26px;border:1px solid var(--line);background:var(--panel2);border-radius:6px;color:var(--ink);cursor:pointer;padding:0;font-size:.62rem;overflow:hidden}
+.tabla button.ocupada{background:#3A3F4F;color:var(--muted);cursor:default}
+.tabla button.mia{background:rgba(143,209,58,.35);border-color:var(--gr)}
+.tabla button:disabled{opacity:.6}
+.feed{list-style:none;margin:10px 0 0;padding:0;font-family:var(--mono);font-size:.8rem;display:grid;gap:4px;max-height:180px;overflow:auto}
+.feed li{display:flex;gap:10px;color:var(--muted)}
+.feed b{font-weight:700}
+.c2{color:var(--gr)}.c4{color:var(--am)}.c5{color:var(--mg)}.cx{color:var(--mg)}
+.fallas{display:grid;gap:8px}
+.falla{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:4px 10px;align-items:center;text-align:left;width:100%;background:var(--panel2);border:1.5px solid var(--line);border-radius:14px;color:var(--ink);padding:10px 12px;cursor:pointer;font:inherit}
+.falla .e{font-size:1.5rem;grid-row:span 2}
+.falla b{font-size:1rem}
+.falla span{color:var(--muted);font-size:.82rem}
+.falla:hover:not(:disabled){border-color:var(--mg)}
+.falla:disabled{opacity:.45;cursor:not-allowed}
+.falla.on{border-color:var(--mg);background:rgba(229,71,159,.14)}
+.falla.on span{color:var(--ink)}
+.nota{color:var(--dim);font-size:.8rem;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:400;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}
+td.n{font-family:var(--mono)}
+.adm{display:none;margin-top:14px}
+.adm.on{display:block}
+.adm .fila{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer;font-size:.9rem}
+.btn.a{border-color:var(--mg)}.btn.c{border-color:var(--am)}.btn.r{border-color:var(--gr)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#000;border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-family:var(--mono);font-size:.85rem;opacity:0;transition:opacity .3s;pointer-events:none;max-width:92vw}
+.toast.on{opacity:1}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.tabla{grid-template-columns:3.4em repeat(14,30px);width:max-content}.top h1{font-size:1.1rem}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Reservas de canchas <span id="ver" style="color:var(--dim);font-family:var(--mono);font-size:.85rem"></span></h1>
+    <span class="pill" id="estado"><i></i><span>conectando…</span></span>
+  </div>
+
+  <div class="banner" id="banner"><span id="bannerTxt">Cargando la consola…</span><span class="reloj" id="reloj"></span></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Reservar</h2>
+      <div class="yo"><label for="quien" style="color:var(--muted);font-size:.9rem">Tu nombre</label><input id="quien" maxlength="20" placeholder="Ana" autocomplete="off"></div>
+      <div class="desliza"><div class="tabla" id="tabla"></div></div>
+      <ul class="feed" id="mias"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Inyectar una falla</h2>
+      <div class="fallas" id="fallas"></div>
+      <p class="nota">Solo funcionan con la ronda abierta. Cada falla queda anotada con tu nombre.</p>
+    </section>
+
+    <section class="card">
+      <h2>Quién rompió qué</h2>
+      <ul class="feed" id="ultimas" style="max-height:220px"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Marcador · tiempo hasta recuperar</h2>
+      <table><thead><tr><th>Ronda</th><th>Fallas</th><th>Recuperación</th></tr></thead><tbody id="marcador"></tbody></table>
+      <p class="nota">Desde la primera falla de la ronda hasta que el profesor verifica que el servicio volvió.</p>
+    </section>
+  </div>
+
+  <section class="card adm" id="adm">
+    <h2>Administración de rondas</h2>
+    <div class="yo"><label for="token" style="color:var(--muted);font-size:.9rem">Token</label><input id="token" type="password" autocomplete="off"></div>
+    <div class="fila">
+      <button class="btn a" data-accion="abrir">Abrir ronda</button>
+      <button class="btn c" data-accion="cerrar">Cerrar ronda (empieza la respuesta)</button>
+      <button class="btn r" data-accion="recuperada">Marcar recuperada</button>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var HORAS = []; for (var h = 8; h <= 21; h++) HORAS.push((h < 10 ? "0" : "") + h + ":00");
+  var DESC = {
+    errores: ["💥", "La mitad de las reservas falla con un error 500."],
+    caida: ["🔥", "Todo responde 503, la salud incluida."],
+    lentitud: ["🐢", "Cada consulta de reservas tarda 3 segundos."],
+    tumbar: ["🔌", "El proceso termina. ¿Alguien lo levanta?"],
+    borrar: ["🗑", "Se borran todas las reservas."]
+  };
+  var estado = null, desfase = 0, reservas = [];
+  var guardar = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+  var leer = function (k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+
+  $("#quien").value = leer("quien");
+  $("#quien").addEventListener("input", function () { guardar("quien", this.value.trim()); });
+  $("#token").value = leer("token");
+  $("#token").addEventListener("input", function () { guardar("token", this.value); });
+  if (location.hash === "#admin") $("#adm").classList.add("on");
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function quien() { return $("#quien").value.trim(); }
+  function toast(t) { var x = $("#toast"); x.textContent = t; x.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { x.classList.remove("on"); }, 3500); }
+  function mmss(s) { s = Math.max(0, Math.round(s)); var m = Math.floor(s / 60); s = s % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+  function horaLocal(iso) { var d = new Date(iso); return d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+
+  function pedir(metodo, ruta, cuerpo, espera, cabeceras) {
+    var ctl = new AbortController(), t0 = performance.now();
+    var tm = setTimeout(function () { ctl.abort(); }, espera || 8000);
+    var op = { method: metodo, signal: ctl.signal, headers: cabeceras || {} };
+    if (cuerpo) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo); }
+    return fetch(ruta, op).then(function (r) {
+      return r.text().then(function (txt) {
+        var j = null; try { j = JSON.parse(txt); } catch (e) {}
+        return { codigo: r.status, datos: j, ms: performance.now() - t0, id: r.headers.get("X-Id-Peticion") };
+      });
+    }).catch(function () { return { codigo: 0, datos: null, ms: performance.now() - t0 }; })
+      .finally(function () { clearTimeout(tm); });
+  }
+
+  function servicio(r) {
+    var p = $("#estado"), t = p.querySelector("span");
+    p.className = "pill";
+    if (r.codigo === 0) { p.classList.add("mal"); t.textContent = "sin conexión"; }
+    else if (r.codigo >= 500) { p.classList.add("mal"); t.textContent = "falla · " + r.codigo; }
+    else if (r.ms >= 1000) { p.classList.add("lento"); t.textContent = "lento · " + (r.ms / 1000).toFixed(1) + " s"; }
+    else { p.classList.add("ok"); t.textContent = "en línea · " + Math.round(r.ms) + " ms"; }
+  }
+
+  // ── Reservar ──
+  function pintarTabla() {
+    var tb = $("#tabla"); tb.textContent = "";
+    tb.appendChild(el("span"));
+    HORAS.forEach(function (h) { tb.appendChild(el("span", "h", h.slice(0, 2))); });
+    var mapa = {}; reservas.forEach(function (x) { mapa[x.cancha + "-" + x.hora] = x.nombre; });
+    [1, 2, 3].forEach(function (c) {
+      tb.appendChild(el("span", "c", "Cancha " + c));
+      HORAS.forEach(function (h) {
+        var b = el("button"), n = mapa[c + "-" + h];
+        b.title = "Cancha " + c + " · " + h + (n ? " · " + n : " · libre");
+        if (n) { b.className = n === quien() ? "mia" : "ocupada"; b.textContent = n.slice(0, 3); }
+        else b.addEventListener("click", function () { reservar(c, h, b); });
+        tb.appendChild(b);
+      });
+    });
+  }
+  function anotarMia(txt, cls) {
+    var li = el("li"); li.appendChild(el("span", null, new Date().toLocaleTimeString("es-CO")));
+    li.appendChild(el("b", cls, txt)); var ul = $("#mias"); ul.insertBefore(li, ul.firstChild);
+    while (ul.children.length > 8) ul.removeChild(ul.lastChild);
+  }
+  function reservar(c, h, b) {
+    if (!quien()) { toast("Escribe tu nombre primero"); $("#quien").focus(); return; }
+    b.disabled = true;
+    pedir("POST", "/reservas", { cancha: c, hora: h, nombre: quien() }, 10000).then(function (r) {
+      var base = "cancha " + c + " " + h + " → ";
+      if (r.codigo === 0) anotarMia(base + "sin respuesta (" + (r.ms / 1000).toFixed(1) + " s)", "cx");
+      else anotarMia(base + r.codigo + " · " + Math.round(r.ms) + " ms" + (r.codigo >= 500 && r.id ? " · id " + r.id : ""), "c" + String(r.codigo)[0]);
+      servicio(r); cargarReservas();
+    });
+  }
+  var enCurso = {};
+  function unaALaVez(k, f) { return function () { if (enCurso[k]) return; enCurso[k] = true; f().finally(function () { enCurso[k] = false; }); }; }
+  function cargarReservas() {
+    return pedir("GET", "/reservas", null, 8000).then(function (r) {
+      servicio(r);
+      if (r.codigo === 200 && Array.isArray(r.datos)) { reservas = r.datos; pintarTabla(); }
+    });
+  }
+
+  // ── Fallas ──
+  function pintarFallas() {
+    var cont = $("#fallas"); cont.textContent = "";
+    var tipos = (estado && estado.fallas) || { errores: "Errores al reservar", caida: "Caída total", lentitud: "Lentitud", tumbar: "Tumbar el proceso", borrar: "Borrar los datos" };
+    var abierta = estado && estado.ronda && !estado.ronda.cerrada;
+    Object.keys(tipos).forEach(function (t) {
+      var b = el("button", "falla"), a = estado && estado.activas[t];
+      b.appendChild(el("span", "e", (DESC[t] || ["⚠"])[0]));
+      b.appendChild(el("b", null, tipos[t]));
+      b.appendChild(el("span", null, a ? "activa · por " + a.quien + " · desde " + horaLocal(a.desde) : (DESC[t] || ["", ""])[1]));
+      if (a) b.classList.add("on");
+      b.disabled = !abierta;
+      b.addEventListener("click", function () { inyectar(t); });
+      cont.appendChild(b);
+    });
+  }
+  function inyectar(t) {
+    if (!quien()) { toast("Escribe tu nombre primero"); $("#quien").focus(); return; }
+    pedir("POST", "/consola/fallas", { tipo: t, quien: quien() }, 5000).then(function (r) {
+      if (r.codigo === 200) toast(t === "tumbar" ? "El proceso terminó. ¿Vuelve solo?" : (r.datos.resultado === "ya estaba activa" ? "Esa falla ya estaba activa" : "Falla inyectada"));
+      else if (r.codigo === 0) toast("Sin respuesta: el servicio no contesta");
+      else toast((r.datos && r.datos.error) || ("Error " + r.codigo));
+      cargarConsola();
+    });
+  }
+
+  // ── Ronda, marcador y quién rompió qué ──
+  function pintarRonda() {
+    var bn = $("#banner"), tx = $("#bannerTxt"), r = estado.ronda;
+    bn.className = "banner";
+    if (!r) tx.textContent = "Todavía no empieza ninguna ronda. Reserva una cancha mientras tanto.";
+    else if (!r.cerrada) { bn.classList.add("abierta"); tx.textContent = "Ronda " + r.numero + " abierta: ¡rompan el servicio!"; }
+    else if (!r.recuperada) { bn.classList.add("respuesta"); tx.textContent = "Ronda " + r.numero + " cerrada: nadie rompe más. El profesor está recuperando el servicio."; }
+    else { bn.classList.add("recuperada"); var s = estado.marcador[estado.marcador.length - 1].recuperacion_s; tx.textContent = "Ronda " + r.numero + " recuperada" + (s != null ? " en " + mmss(s) : "") + "."; }
+  }
+  function tic() {
+    var r = estado && estado.ronda, rl = $("#reloj");
+    if (r && r.primera_falla && !r.recuperada) rl.textContent = "sin recuperar " + mmss((Date.now() + desfase - new Date(r.primera_falla).getTime()) / 1000);
+    else rl.textContent = "";
+  }
+  function pintarLista() {
+    var ul = $("#ultimas"); ul.textContent = "";
+    if (!estado.ultimas.length) ul.appendChild(el("li", null, "Nadie ha roto nada… todavía."));
+    estado.ultimas.forEach(function (f) {
+      var li = el("li"); li.appendChild(el("span", null, horaLocal(f.momento)));
+      li.appendChild(el("b", "c5", f.quien)); li.appendChild(el("span", null, (DESC[f.tipo] || ["⚠"])[0] + " " + f.nombre + " · ronda " + f.ronda));
+      ul.appendChild(li);
+    });
+    var tb = $("#marcador"); tb.textContent = "";
+    estado.marcador.forEach(function (m) {
+      var tr = el("tr"); tr.appendChild(el("td", "n", String(m.ronda))); tr.appendChild(el("td", "n", String(m.fallas)));
+      tr.appendChild(el("td", "n", m.recuperacion_s == null ? "—" : mmss(m.recuperacion_s))); tb.appendChild(tr);
+    });
+  }
+  function cargarConsola() {
+    return pedir("GET", "/consola", null, 5000).then(function (r) {
+      if (r.codigo !== 200 || !r.datos) { if (r.codigo === 0) servicio(r); pintarFallas(); return; }
+      estado = r.datos; desfase = new Date(estado.ahora).getTime() - Date.now();
+      $("#ver").textContent = "v" + estado.version;
+      pintarRonda(); pintarFallas(); pintarLista(); tic();
+    });
+  }
+
+  // ── Administración ──
+  Array.prototype.forEach.call(document.querySelectorAll("[data-accion]"), function (b) {
+    b.addEventListener("click", function () {
+      pedir("POST", "/consola/ronda", { accion: b.getAttribute("data-accion") }, 5000, { Authorization: "Bearer " + $("#token").value })
+        .then(function (r) { toast(r.codigo === 200 ? "Hecho: " + b.textContent : ((r.datos && r.datos.error) || "Error " + r.codigo)); cargarConsola(); });
+    });
+  });
+
+  pintarTabla(); pintarFallas();
+  cargarConsola(); cargarReservas();
+  setInterval(unaALaVez("consola", cargarConsola), 2000);
+  setInterval(unaALaVez("reservas", cargarReservas), 3000);
+  setInterval(tic, 500);
+})();
+</script>
+</body>
+</html>

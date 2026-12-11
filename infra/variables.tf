@@ -35,3 +35,9 @@ variable "acceso_cidr" {
     error_message = "Indica un CIDR válido y distinto de 0.0.0.0/0: el servicio no se abre a todo internet."
   }
 }
+
+variable "abrir_al_publico" {
+  description = "Encuentro 10: abre el balanceador a todo internet mientras dura la clase. Por defecto, cerrado."
+  type        = bool
+  default     = false
+}

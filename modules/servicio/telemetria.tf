@@ -19,25 +19,41 @@ resource "aws_cloudwatch_log_group" "app" {
   retention_in_days = var.dias_registros
 }
 
+# ═══ Una métrica que sale de los registros de la app ═══
+# Encuentro 10: las métricas del balanceador llegan con unos 3 minutos de retraso, y la alarma
+# tardaba ~5 minutos en sonar. Un filtro de métrica cuenta los 5xx directamente en los registros:
+# cada línea con "estado" >= 500 suma 1, y el número llega a CloudWatch en segundos.
+resource "aws_cloudwatch_log_metric_filter" "errores_app" {
+  name           = "${var.nombre}-${var.entorno}-errores-5xx"
+  log_group_name = aws_cloudwatch_log_group.app.name
+  pattern        = "{ $.estado >= 500 }"
+
+  metric_transformation {
+    namespace     = "${var.nombre}/${var.entorno}"
+    name          = "Errores5xx"
+    value         = "1"
+    default_value = "0" # un minuto sin errores publica 0: la alarma vuelve a OK sola
+    unit          = "Count"
+  }
+}
+
 # ═══ Alarma 1: los usuarios reciben errores ═══
 # Alerta por un SÍNTOMA que siente el usuario (respuestas 5xx), no por una causa posible (CPU).
 # 5xx = falló el servicio. Los 4xx (datos inválidos, sin token, cancha ocupada) son del usuario:
 # no despiertan a nadie.
 resource "aws_cloudwatch_metric_alarm" "errores_5xx" {
   alarm_name        = "${var.nombre}-${var.entorno}-errores-5xx"
-  alarm_description = "Los usuarios reciben errores 5xx de la app: ${var.umbral_errores} o más por minuto, dos minutos seguidos. Runbook: ${var.enlace_runbook}#alarma-errores-5xx"
+  alarm_description = "Los usuarios reciben errores 5xx de la app: ${var.umbral_errores} o más en un minuto (contados en los registros). Runbook: ${var.enlace_runbook}#alarma-errores-5xx"
 
-  namespace   = "AWS/ApplicationELB"
-  metric_name = "HTTPCode_Target_5XX_Count" # los 5xx que respondió la APP (no el balanceador)
-  dimensions = {
-    LoadBalancer = aws_lb.servicio.arn_suffix
-  }
-  statistic = "Sum"
-  period    = 60
+  namespace   = aws_cloudwatch_log_metric_filter.errores_app.metric_transformation[0].namespace
+  metric_name = aws_cloudwatch_log_metric_filter.errores_app.metric_transformation[0].name
+  statistic   = "Sum"
+  period      = 60
 
-  # Duración: un minuto malo puede ser casualidad; dos seguidos, no. Así no suena por un error suelto.
-  evaluation_periods  = 2
-  datapoints_to_alarm = 2
+  # Encuentro 10: basta UN minuto malo (antes eran dos seguidos). Suena antes, a cambio de
+  # sonar también por un pico suelto: es una decisión, y se anota en el README.
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
   threshold           = var.umbral_errores
   comparison_operator = "GreaterThanOrEqualToThreshold"
 
@@ -64,8 +80,10 @@ resource "aws_cloudwatch_metric_alarm" "sin_servidor_sano" {
   statistic = "Minimum"
   period    = 60
 
-  evaluation_periods  = 2
-  datapoints_to_alarm = 2
+  # Encuentro 10: un minuto sin servidor sano basta (antes, dos). Esta métrica sigue siendo
+  # del balanceador: llega con retraso, y no hay forma de acelerarla desde aquí.
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
   threshold           = 1
   comparison_operator = "LessThanThreshold"
 
@@ -108,7 +126,8 @@ resource "aws_cloudwatch_dashboard" "servicio" {
         properties = {
           title = "Errores · respuestas por minuto", region = local.region_actual, view = "timeSeries", period = 60, stat = "Sum"
           metrics = [
-            concat(["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count"], local.dim_lb, [{ label = "5xx de la app" }]),
+            ["${var.nombre}/${var.entorno}", "Errores5xx", { label = "5xx en los registros (la alarma)" }],
+            concat(["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count"], local.dim_lb, [{ label = "5xx de la app (balanceador)" }]),
             concat(["AWS/ApplicationELB", "HTTPCode_ELB_5XX_Count"], local.dim_lb, [{ label = "5xx del balanceador" }]),
             concat(["AWS/ApplicationELB", "HTTPCode_Target_4XX_Count"], local.dim_lb, [{ label = "4xx (del usuario)" }]),
           ]

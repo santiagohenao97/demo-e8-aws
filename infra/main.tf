@@ -53,6 +53,7 @@ module "servicio" {
   entorno             = var.entorno
   tipo_instancia      = var.tipo_instancia
   acceso_cidr         = var.acceso_cidr
+  abrir_al_publico    = var.abrir_al_publico
   ecr_repositorio_arn = data.aws_ecr_repository.imagenes.arn
 
   # A quién avisan las alarmas y qué deben hacer al recibir el aviso.

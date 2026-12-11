@@ -34,6 +34,12 @@ variable "acceso_cidr" {
   }
 }
 
+variable "abrir_al_publico" {
+  description = "Si es true, se agrega una regla que deja entrar a todo internet por el puerto 80. Por defecto, no existe."
+  type        = bool
+  default     = false
+}
+
 variable "ecr_repositorio_arn" {
   description = "Repositorio del que la instancia puede bajar imágenes (y ningún otro)."
   type        = string

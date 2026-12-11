@@ -63,6 +63,19 @@ resource "aws_vpc_security_group_ingress_rule" "usuario_a_balanceador" {
   cidr_ipv4         = var.acceso_cidr
 }
 
+# Encuentro 10: la puerta abierta a todo internet. Solo existe si se pide (-var abrir_al_publico=true)
+# y se quita igual (-var abrir_al_publico=false): el plan muestra "1 to add" y "1 to destroy".
+# No se hace relajando acceso_cidr: la regla de arriba sigue prohibiendo 0.0.0.0/0 por descuido.
+resource "aws_vpc_security_group_ingress_rule" "publico_a_balanceador" {
+  count             = var.abrir_al_publico ? 1 : 0
+  security_group_id = aws_security_group.balanceador.id
+  description       = "Encuentro 10: HTTP desde todo internet, solo durante la clase"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 resource "aws_vpc_security_group_egress_rule" "balanceador_a_servidor" {
   security_group_id            = aws_security_group.balanceador.id
   description                  = "Flujo 2: el balanceador solo habla con el servidor"
