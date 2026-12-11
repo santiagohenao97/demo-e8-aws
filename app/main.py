@@ -120,8 +120,9 @@ def ronda_actual(con):
     return dict(zip(("numero", "abierta", "cerrada", "primera_falla", "recuperada"), fila)) if fila else None
 
 
-def cambiar_ronda(con, accion, momento):
+def cambiar_ronda(con, accion, momento, activas=()):
     """abrir → se puede romper · cerrar → nadie más rompe, empieza la respuesta · recuperada → se detiene el reloj.
+    'activas' son las fallas que siguen en memoria: con alguna, la ronda NO se puede dar por recuperada.
     Devuelve (ronda, error)."""
     r = ronda_actual(con)
     with con:
@@ -136,6 +137,8 @@ def cambiar_ronda(con, accion, momento):
         elif accion == "recuperada":
             if not r or not r["cerrada"] or r["recuperada"]:
                 return None, "primero se cierra la ronda; y se marca recuperada una sola vez"
+            if activas:
+                return None, "todavía hay fallas activas (%s): primero un contenedor limpio" % ", ".join(sorted(activas))
             con.execute("UPDATE rondas SET recuperada=? WHERE numero=?", (momento, r["numero"]))
         else:
             return None, "accion debe ser abrir, cerrar o recuperada"
@@ -344,7 +347,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(400, {"error": "JSON inválido"})
         con = db()
         try:
-            ronda, err = cambiar_ronda(con, accion, ahora_utc())
+            with _cerrojo:
+                activas = list(ACTIVAS)
+            ronda, err = cambiar_ronda(con, accion, ahora_utc(), activas)
         finally:
             con.close()
         if err:

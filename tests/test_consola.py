@@ -50,6 +50,15 @@ class Rondas(unittest.TestCase):
         self.assertEqual(m["fallas"], 2)
         self.assertEqual(m["recuperacion_s"], 210)  # desde la PRIMERA falla (20:00:30) hasta verificar (20:04:00)
 
+    def test_no_se_da_por_recuperada_con_fallas_activas(self):
+        cambiar_ronda(self.con, "abrir", "2026-12-11T20:00:00Z")
+        anotar_falla(self.con, "caida", "Eva", "2026-12-11T20:00:10Z")
+        cambiar_ronda(self.con, "cerrar", "2026-12-11T20:01:00Z")
+        ronda, e = cambiar_ronda(self.con, "recuperada", "2026-12-11T20:02:00Z", activas=["caida"])
+        self.assertIsNotNone(e)
+        self.assertIn("caida", e)
+        self.assertIsNone(cambiar_ronda(self.con, "recuperada", "2026-12-11T20:03:00Z", activas=[])[1])
+
     def test_no_se_abren_dos_rondas_a_la_vez(self):
         cambiar_ronda(self.con, "abrir", "2026-12-11T20:00:00Z")
         self.assertIsNotNone(cambiar_ronda(self.con, "abrir", "2026-12-11T20:00:05Z")[1])
